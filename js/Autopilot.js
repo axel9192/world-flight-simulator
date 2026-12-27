@@ -1,7 +1,7 @@
 // Piloto automático guiado: mueve el avión por la trayectoria (no usa los mandos aerodinámicos)
 (function(S){
 const cl=(v,a,b)=>Math.max(a,Math.min(b,v)),wr=a=>Math.atan2(Math.sin(a),Math.cos(a));
-S.autopilot=function(att,s,c,rw,a,ground,dt){
+S.autopilot=function(att,s,c,rw,a,ground,dt,under=ground){
  const dx=s.p[0]-rw.x,dz=s.p[2]-rw.z;
  if(!s.ap){let h=rw.h;if(Math.cos(h-Math.atan2(-dx,dz))<0)h+=Math.PI;
   s.ap={h,psi:att.hdg,v:Math.hypot(s.v[0],s.v[2]),vy:s.v[1],bank:att.roll,st:s.ground?'despegue':'ruta'};}
@@ -21,7 +21,7 @@ S.autopilot=function(att,s,c,rw,a,ground,dt){
  const w=s.ground?.25:Math.min(.2,4.5/Math.max(m.v,1)),turn=cl(wr(hdg-m.psi)*.8,-w,w);
  m.psi=wr(m.psi+turn*dt);m.v+=cl(vt-m.v,-(s.ground?4:3)*dt,4*dt);m.vy+=cl(vy-m.vy,-5*dt,5*dt);
  s.v=[Math.sin(m.psi)*m.v,m.vy,-Math.cos(m.psi)*m.v];for(let i=0;i<3;i++)s.p[i]+=s.v[i]*dt;
- const floor=(m.st==='flare'||m.st==='frenado'?rw.elev:ground)+a.h;
+ const floor=(m.st==='flare'||m.st==='frenado'?rw.elev:m.st==='final'?Math.min(under,rw.elev):under)+a.h;
  if(s.p[1]<=floor+.05){s.p[1]=floor;s.v[1]=m.vy=Math.max(0,m.vy);s.ground=true;if(m.st==='flare')m.st='frenado';}else s.ground=false;
  m.bank+=cl((s.ground?0:Math.atan(m.v*turn/9.81))-m.bank,-.5*dt,.5*dt);
  const pitch=s.ground?0:cl(Math.atan2(m.vy,Math.max(m.v,20))+.04,-.15,.2),cy=Math.cos(-m.psi/2),sy=Math.sin(-m.psi/2),cx=Math.cos(pitch/2),sx=Math.sin(pitch/2),cz=Math.cos(-m.bank/2),sz=Math.sin(-m.bank/2);

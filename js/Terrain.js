@@ -8,9 +8,9 @@ S.Terrain=async function(scene,lat,lon,maxZ,axis={h:0,len:1800},dest){
  const url=(u,z,x,y)=>u.replace('{z}',z).replace('{x}',((x%2**z)+2**z)%2**z).replace('{y}',y);
  function img(src){let p=cache.get(src);if(p)return p;
   p=new Promise((ok,no)=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>ok(i);i.onerror=no;i.src=src;setTimeout(no,15000);});
-  cache.set(src,p);p.catch(()=>cache.delete(src));if(cache.size>600)cache.delete(cache.keys().next().value);return p;}
+  cache.set(src,p);p.catch(()=>cache.delete(src));if(cache.size>150)cache.delete(cache.keys().next().value);return p;}
  async function dem(z,x,y){const i=await img(url(cfg.elevation,z,x,y)),c=document.createElement('canvas');c.width=c.height=256;
-  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(i,0,0);const d=g.getImageData(0,0,256,256).data,h=new Float32Array(65536);
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(i,0,0);const d=g.getImageData(0,0,256,256).data,h=new Float32Array(65536);c.width=c.height=0;
   for(let k=0;k<65536;k++)h[k]=Math.max(0,d[k*4]*256+d[k*4+1]+d[k*4+2]/256-32768);return h;}
  const sample=(h,u,v)=>{const x=clamp(u,0,1)*255,y=clamp(v,0,1)*255,i=x|0,j=y|0,a=x-i,b=y-j,i1=Math.min(255,i+1),j1=Math.min(255,j+1);
   return (h[j*256+i]*(1-a)+h[j*256+i1]*a)*(1-b)+(h[j1*256+i]*(1-a)+h[j1*256+i1]*a)*b;};
@@ -43,7 +43,7 @@ S.Terrain=async function(scene,lat,lon,maxZ,axis={h:0,len:1800},dest){
  function visit(t,p){const s=W/2**t.z;
   if(t.z<maxZ&&dist(t.z,t.x,t.y,p)<Math.max(s*(t.split?2.1:1.7),Math.min(s*3.5,3500))){const kids=[0,1,2,3].map(i=>{const x=t.x*2+i%2,y=t.y*2+(i>>1);return get(t.z+1,x,y,dist(t.z+1,x,y,p),t);});
    if(kids.every(k=>k.mesh)){t.split=true;kids.forEach(k=>visit(k,p));return;}}
-  t.split=false;if(t.mesh){t.mesh.visible=true;const f=t.mesh.material.userData.fade;f.value=Math.min(1,f.value+dt);}}
+  t.split=false;if(t.mesh){t.mesh.visible=true;const f=t.mesh.material.userData.fade;f.value=Math.min(1,f.value+dt);if(f.value===1&&t.par){const m=t.mesh.material;m.userData.pmap.value=m.map;t.par=null;}}}
  const move=(x,y)=>{X0=x;Y0=y;W=C*Math.cos(latOf(y)*Math.PI/180);anchored.forEach(place);};
  const api={base,anchor,release(o){anchored.delete(o);scene.remove(o);},
   geo:(x,z)=>[latOf(Y0+z/W),((X0+x/W)%1+1)%1*360-180],
@@ -53,8 +53,9 @@ S.Terrain=async function(scene,lat,lon,maxZ,axis={h:0,len:1800},dest){
    tiles.forEach(t=>t.mesh&&(t.mesh.visible=false));
    const a=[p[0]+v[0]*8,p[1],p[2]+v[2]*8],n=128,cx=Math.floor((X0+p[0]/W)*n),cy=Math.floor((Y0+p[2]/W)*n);
    for(let i=-2;i<3;i++)for(let j=-2;j<3;j++){const t=get(7,cx+i,cy+j,dist(7,cx+i,cy+j,p));if(t.mesh)visit(t,a);}
+   for(let i=queue.length-1;i>=0;i--)if(frame-queue[i].used>60){queue[i].queued=false;queue.splice(i,1);}
    queue.sort((a,b)=>a.d-b.d);while(busy<8&&queue.length)load(queue.shift());
-   if(frame%180===0)tiles.forEach((t,k)=>{if(t.mesh&&frame-t.used>900){scene.remove(t.mesh);anchored.delete(t.mesh);t.mesh.geometry.dispose();t.mesh.material.map.dispose();t.mesh.material.dispose();t.mesh=null;tiles.delete(k);}});},
+   if(frame%60===0)tiles.forEach((t,k)=>{if(t.mesh&&frame-t.used>240){scene.remove(t.mesh);anchored.delete(t.mesh);t.mesh.geometry.dispose();t.mesh.material.map.dispose();t.mesh.material.dispose();t.mesh=null;tiles.delete(k);}});},
   height(x,z){for(let l=maxZ;l>=7;l--){const n=2**l,fx=(X0+x/W)*n,fy=(Y0+z/W)*n,t=tiles.get(l+'/'+(fx|0)+'/'+(fy|0));if(t&&t.h)return flat(sample(t.h,fx%1,fy%1),x,z);}return base;}};
  return api;
 };

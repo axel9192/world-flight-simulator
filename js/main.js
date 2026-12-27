@@ -2,6 +2,7 @@
  const T=THREE,$=id=>document.getElementById(id);
  const ren=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance',logarithmicDepthBuffer:true});
  ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.15;document.body.prepend(ren.domElement);
+ ren.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();ren.setAnimationLoop(null);$('radio').textContent='La tarjeta gráfica se quedó sin memoria. Recarga la página y cierra otras pestañas o baja la calidad.';});
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(65,1,.5,500000),dir=new T.Vector3(.5,.55,-.65).normalize();
  const hemi=new T.HemisphereLight(0xcfe6ff,0x40502f,.7);scene.add(hemi);
  const sun=new T.DirectionalLight(0xfff1d6,1.3);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;
@@ -15,6 +16,7 @@
  S.times.forEach((t,i)=>$('time').append(new Option(t.n,i)));
  const labels=S.Labels(cam),sel=S.Map(),city=S.Buildings();try{$('key').value=localStorage.getItem('mt')||'';}catch(e){}let built=false,rw=null;
  const comp=new T.EffectComposer(ren,new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:4,depthTexture:new T.DepthTexture()}));
+ comp.renderTarget1.samples=0;comp.renderTarget1.depthBuffer=false;comp.renderTarget1.depthTexture=null;
  comp.addPass(new T.RenderPass(scene,cam));const ao=S.AO(cam);comp.addPass(ao);const bloom=new T.UnrealBloomPass(new T.Vector2(256,256),.35,.4,.92);comp.addPass(bloom);const rays=S.Rays(dir);comp.addPass(rays);
  let ratio=1.5,quality=0,scale=1,frames=0,mark=performance.now();const resize=()=>{ren.setPixelRatio(Math.min(devicePixelRatio,ratio)*scale);ren.setSize(innerWidth,innerHeight);comp.setPixelRatio(ren.getPixelRatio());comp.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();};
  addEventListener('resize',resize);resize();
@@ -23,7 +25,7 @@
  function reset(){autop=false;if(terrain)terrain.restart();s=S.Physics.create();const b=terrain?terrain.base:0;s.a=spec;s.p[1]=b+spec.h;
   if(!air&&rw){const a=60-rw.len/2;s.p[0]=Math.sin(rw.h)*a;s.p[2]=-Math.cos(rw.h)*a;s.q=[0,Math.sin(-rw.h/2),0,Math.cos(rw.h/2)];}
   if(air){s.p=[0,b+1500,4000];s.v=[0,0,-spec.vr*1.5];s.ground=false;s.thr=.7;}ctl.reset(s.thr);}
- const ctl=S.Controls((a,x,y)=>{if(a==='flaps')s.flaps=1-s.flaps;else if(a==='clouds')clouds.on=!clouds.on;else if(a==='time')setTime((time+1)%S.times.length);else if(a==='radio'){if(nav)nav.radio();}else if(a==='ap'){const why=spec.heli?'El piloto automático es solo para aviones':!nav?'Elige un destino para usar el piloto automático':sel.to&&!nav.lands?'El destino no tiene pista: no puedo aterrizar ahí':'';
+ const ctl=S.Controls((a,x,y)=>{if(a==='flaps')s.flaps=1-s.flaps;else if(a==='clouds')clouds.on=!clouds.on;else if(a==='time')setTime((time+1)%S.times.length);else if(a==='radio'){if(nav)nav.radio();}else if(a==='ap'){if(!nav&&terrain&&rw&&!sel.to&&!spec.heli)nav=S.Nav(scene,terrain,Object.assign({},rw,{n:sel.from.n,ways:null}),spec);const why=spec.heli?'El piloto automático es solo para aviones':!nav?'Elige un destino para usar el piloto automático':!nav.lands?'El destino no tiene pista: no puedo aterrizar ahí':'';
   autop=!why&&!autop;s.ap=null;if(!autop)ctl.reset(s.thr);$('radio').textContent=why||'Piloto automático '+(autop?'activado':'desactivado');}else if(a==='cam')view.next(s.p);else if(a==='wx'){wx.next();fogFar();}else if(a==='look')view.look(x,y);else if(a==='reset')reset();});
  $('glb').onchange=async e=>{const f=e.target.files[0];if(!f)return;
   new T.GLTFLoader().parse(await f.arrayBuffer(),'',g=>{const m=g.scene,box=new T.Box3().setFromObject(m),sz=box.getSize(new T.Vector3()),k=11/Math.max(sz.x,sz.z);
@@ -33,8 +35,8 @@
   const type=+$('plane').value;spec=S.fleet[type];S.camDist=spec.dist;if(type){scene.remove(plane.group);plane=S.build(scene,spec);}audio=audio||S.Audio();
   const q=+$('quality').value,alt=+$('start').value;let{lat,lon}=sel.from;
   const key=$('key').value.trim()||S.config.maptilerKey;S.config.hd=key?'https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key='+encodeURIComponent(key):'';try{localStorage.setItem('mt',key);}catch(e){}
-  $('note').textContent='Buscando pista…';rw=await S.Airport.find(lat,lon);if(rw){lat=rw.lat;lon=rw.lon;}quality=q;ratio=[1.5,1.75,2][q];sun.castShadow=q>0;clouds.mat.defines.STEPS=[14,22,32][q];clouds.res=[.28,.38,.5][q];clouds.mat.needsUpdate=true;resize();
-  $('note').textContent='Preparando destino…';let to=null;if(sel.to){const r=await S.Airport.find(sel.to.lat,sel.to.lon);to=Object.assign({},sel.to,r||{},{n:sel.to.n});}
+  $('note').textContent='Buscando pista…';rw=await S.Airport.find(lat,lon);if(!rw&&!alt&&!spec.air&&sel.from.c==='Aeropuertos')rw=S.Airport.generic(lat,lon);if(rw){lat=rw.lat;lon=rw.lon;}quality=q;ratio=[1.5,1.75,2][q];sun.castShadow=q>0;clouds.mat.defines.STEPS=[14,22,32][q];clouds.res=[.28,.38,.5][q];clouds.mat.needsUpdate=true;resize();
+  $('note').textContent='Preparando destino…';let to=null;if(sel.to){const r=await S.Airport.find(sel.to.lat,sel.to.lon)||(sel.to.c==='Aeropuertos'?S.Airport.generic(sel.to.lat,sel.to.lon):null);to=Object.assign({},sel.to,r||{},{n:sel.to.n});}
   $('note').textContent='Precargando terreno…';
   try{terrain=await S.Terrain(scene,lat,lon,S.config.regionFor(lat,lon)?[16,16,17][q]:S.config.hd?[15,16,17][q]:14,rw||undefined,to);scene.remove(world);
    S.Physics.flat=terrain.isFlat;
@@ -43,7 +45,9 @@
    do{terrain.update(at,[0,0,0]);await new Promise(r=>setTimeout(r,100));}while(terrain.pending()&&performance.now()-t0<12000);
    if(rw)S.Airport.draw(terrain,rw);fogFar();
   }catch(err){$('credit').textContent='Sin acceso al satélite: terreno de práctica. Usa la versión descargada.';}
-  if(spec.air&&!terrain)air=1500;if(terrain&&to)nav=S.Nav(scene,terrain,to,spec);wx.set($('weather').value);fogFar();setTime(+$('time').value);reset();running=true;$('menu').style.display='none';};
+  if(spec.air&&!terrain)air=1500;if(terrain&&to)nav=S.Nav(scene,terrain,to,spec);wx.set($('weather').value);fogFar();setTime(+$('time').value);reset();running=true;$('menu').style.display='none';
+  if(rw&&rw.generic)$('radio').textContent='OpenStreetMap no respondió: pista genérica (puede no coincidir con la foto).';
+  else if(!rw&&!alt)$('radio').textContent='No se encontró pista aquí: empiezas en vuelo.';};
  ren.setAnimationLoop(now=>{const dt=Math.min(.05,(now-last)/1000);last=now;
   const c=ctl.read(dt,view.mode===2),storm=wx.name==='Tormenta';
   if(running){const att=S.Physics.attitude(s.q);if(autop)nav.auto(att,s,c,dt);
