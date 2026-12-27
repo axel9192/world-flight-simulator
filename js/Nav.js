@@ -16,7 +16,7 @@ S.Nav=function(scene,terrain,to,spec){
    if(was&&was!==s.ap.st)say('Piloto automático: '+s.ap.st+'.');},
   update(s,att,cockpit){
    const[x,z]=terrain.local(to.lat,to.lon),dx=x-s.p[0],dz=z-s.p[2],d=Math.hypot(dx,dz),elev=terrain.destBase??terrain.height(x,z);
-   const brg=(Math.atan2(dx,-dz)*D+360)%360,cruise=Math.max(terrain.base,elev)+900,agl=s.p[1]-terrain.height(s.p[0],s.p[2]);
+   const brg=(Math.atan2(dx,-dz)*D+360)%360,cruise=Math.max(terrain.base,elev)+Math.max(800,Math.min(spec.vm>150?10500:3000,d*.04)),agl=s.p[1]-terrain.height(s.p[0],s.p[2]);
    info={d,brg,alt:Math.max(d<9000?elev+spec.h+d*.052:cruise,terrain.height(s.p[0]+s.v[0]*15,s.p[2]+s.v[2]*15)+(d<9000?60:400))};
    if(!drawn&&d<15000&&to.ways){S.Airport.draw(terrain,to);drawn=true;}
    // aros: crucero hacia el destino; cerca, senda de 3° alineada con la pista

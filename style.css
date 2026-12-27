@@ -44,3 +44,19 @@ option{color:#000}#results{display:flex;flex-wrap:wrap;gap:6px}
 #thr{opacity:.75;font-size:10px;right:18px;text-transform:uppercase;letter-spacing:.1em}
 #thr input{appearance:none;width:34px;height:140px;background:linear-gradient(90deg,#0000 15px,#ffffff66 15px 19px,#0000 19px)}
 #thr input::-webkit-slider-thumb{appearance:none;width:34px;height:14px;border-radius:7px;background:#fff;border-bottom:3px solid var(--amber)}
+
+.career{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.career h2,.sheet h2,.cruise h2{margin:4px 0;font-size:1.3em}
+.results{display:flex;flex-direction:column;gap:2px}
+.sheet,.cruise{position:fixed;inset:0;z-index:40;overflow:auto;background:#0b1622f2;color:#fff;padding:20px;display:flex;flex-direction:column;gap:8px;white-space:pre-line;font-family:Barlow,sans-serif}
+.cruise{z-index:30;justify-content:center;text-align:center}
+.cruise[hidden]{display:none}
+.cruise progress{width:100%;height:14px}
+.sheet button,.cruise button{font:inherit;padding:12px;border-radius:8px;border:1px solid #ffffff33;background:#ffffff14;color:#fff}
+.sheet div{display:flex;flex-direction:column;gap:6px}
+.sheet .ok{background:#1d6b3a}.sheet .warn{background:#8a4b08}
+.sheet .main,.cruise .main{background:#ffb627;color:#111;font-weight:600}
+.sheet .main:disabled{opacity:.4}
+.sheet .skip{background:none;border:0;text-decoration:underline}
+.warp{position:fixed;left:50%;top:calc(90px + env(safe-area-inset-top));transform:translateX(-50%);z-index:20;font:600 18px Barlow,sans-serif;padding:8px 18px;border-radius:20px;border:0;background:#ffb627;color:#111;pointer-events:auto}
+.warp[hidden]{display:none}

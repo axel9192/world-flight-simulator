@@ -1,8 +1,8 @@
 S.Terrain=async function(scene,lat,lon,maxZ,axis={h:0,len:1800},dest){
  const T=THREE,cfg=S.config,clamp=S.Physics.clamp,C=40075016,latOf=y=>Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI;
  const merc=(la,lo)=>[(lo+180)/360,(1-Math.asinh(Math.tan(la*Math.PI/180))/Math.PI)/2],[Xi,Yi]=merc(lat,lon),Wi=C*Math.cos(lat*Math.PI/180),anchored=new Set();
- let X0=Xi,Y0=Yi,W=Wi;
- const place=o=>{const f=o.userData.f,k=W/f[2];o.scale.set(k,1,k);o.position.x=(f[0]-X0)*W+o.userData.p[0]*k;o.position.z=(f[1]-Y0)*W+o.userData.p[1]*k;};
+ let X0=Xi,Y0=Yi,W=Wi;const wrap=d=>d-Math.round(d);
+ const place=o=>{const f=o.userData.f,k=W/f[2];o.scale.set(k,1,k);o.position.x=wrap(f[0]-X0)*W+o.userData.p[0]*k;o.position.z=(f[1]-Y0)*W+o.userData.p[1]*k;};
  const anchor=o=>{o.userData.f=[X0,Y0,W];o.userData.p=[o.position.x,o.position.z];anchored.add(o);place(o);scene.add(o);};
  const tiles=new Map(),cache=new Map(),queue=[],camXZ={value:new T.Vector2()};let busy=0,frame=0,base=0,last=performance.now(),dt=0;
  const url=(u,z,x,y)=>u.replace('{z}',z).replace('{x}',((x%2**z)+2**z)%2**z).replace('{y}',y);
@@ -16,12 +16,12 @@ S.Terrain=async function(scene,lat,lon,maxZ,axis={h:0,len:1800},dest){
   return (h[j*256+i]*(1-a)+h[j*256+i1]*a)*(1-b)+(h[j1*256+i]*(1-a)+h[j1*256+i1]*a)*b;};
  const small=h=>{const o=new Float32Array(1089);for(let j=0;j<33;j++)for(let i=0;i<33;i++)o[j*33+i]=sample(h,i/32,j/32);return o;};
  const at=(o,u,v)=>{const x=clamp(u,0,1)*32,y=clamp(v,0,1)*32,i=Math.min(31,x|0),j=Math.min(31,y|0),a=x-i,b=y-j,k=j*33+i;return (o[k]*(1-a)+o[k+1]*a)*(1-b)+(o[k+33]*(1-a)+o[k+34]*a)*b;};
- const sh=Math.sin(axis.h),ch=Math.cos(axis.h),zone0=(x,z)=>clamp(Math.max(Math.abs(x*ch+z*sh)-900,Math.abs(x*sh-z*ch)-axis.len/2-300,0)/600,0,1),zone=(x,z)=>zone0((X0+x/W-Xi)*Wi,(Y0+z/W-Yi)*Wi),extra=[],flat=(h,x,z)=>{h=base+(h-base)*zone(x,z);for(const e of extra){const k=e.k(x,z);if(k<1)h=e.base+(h-e.base)*k;}return h;},isF=(x,z)=>zone(x,z)===0||extra.some(e=>e.k(x,z)===0);
+ const sh=Math.sin(axis.h),ch=Math.cos(axis.h),zone0=(x,z)=>clamp(Math.max(Math.abs(x*ch+z*sh)-900,Math.abs(x*sh-z*ch)-axis.len/2-300,0)/600,0,1),zone=(x,z)=>zone0(wrap(X0+x/W-Xi)*Wi,(Y0+z/W-Yi)*Wi),extra=[],flat=(h,x,z)=>{h=base+(h-base)*zone(x,z);for(const e of extra){const k=e.k(x,z);if(k<1)h=e.base+(h-e.base)*k;}return h;},isF=(x,z)=>zone(x,z)===0||extra.some(e=>e.k(x,z)===0);
  let destBase;
  {const n=2**13,fx=X0*n,fy=Y0*n;base=sample(await dem(13,fx|0,fy|0),fx%1,fy%1);await img(url(cfg.imagery,13,fx|0,fy|0));}
  if(dest){const[X,Y]=merc(dest.lat,dest.lon),n=2**13,Wd=C*Math.cos(dest.lat*Math.PI/180),h=dest.h||0,len=dest.len||600;
   destBase=sample(await dem(13,X*n|0,Y*n|0),X*n%1,Y*n%1);
-  extra.push({base:destBase,k:(x,z)=>{const a=(X0+x/W-X)*Wd,b=(Y0+z/W-Y)*Wd;return clamp(Math.max(Math.abs(a*Math.cos(h)+b*Math.sin(h))-300,Math.abs(a*Math.sin(h)-b*Math.cos(h))-len/2-300,0)/600,0,1);}});}
+  extra.push({base:destBase,k:(x,z)=>{const a=wrap(X0+x/W-X)*Wd,b=(Y0+z/W-Y)*Wd;return clamp(Math.max(Math.abs(a*Math.cos(h)+b*Math.sin(h))-300,Math.abs(a*Math.sin(h)-b*Math.cos(h))-len/2-300,0)/600,0,1);}});}
  function material(t){const tex=new T.Texture(t.img);tex.anisotropy=8;tex.needsUpdate=true;
   const par=t.par&&t.par.mesh,u={camXZ,fade:{value:par?0:1},pmap:{value:par?t.par.mesh.material.map:tex},off:{value:new T.Vector2((t.x&1)*.5,(1-(t.y&1))*.5)}};
   const m=new T.MeshLambertMaterial({map:tex});m.userData=u;
@@ -52,11 +52,11 @@ S.Terrain=async function(scene,lat,lon,maxZ,axis={h:0,len:1800},dest){
   t.split=false;if(t.mesh){t.mesh.visible=view;const f=t.mesh.material.userData.fade;f.value=Math.min(1,f.value+dt);if(f.value===1&&t.par){const m=t.mesh.material;m.userData.pmap.value=m.map;t.par=null;}}}
  // nunca se suelta un mosaico visible; los ocultos, del más antiguo al más nuevo
  const MAX=matchMedia('(pointer:coarse)').matches?220:450,drop=(k,t)=>{tiles.forEach(c=>{if(c.par===t){if(c.mesh){const u=c.mesh.material.userData;u.pmap.value=c.mesh.material.map;u.fade.value=1;}c.par=null;}});scene.remove(t.mesh);anchored.delete(t.mesh);t.mesh.geometry.dispose();t.mesh.material.map.dispose();t.mesh.material.dispose();t.mesh=null;t.img=t.h=null;tiles.delete(k);};
- const move=(x,y)=>{X0=x;Y0=y;W=C*Math.cos(latOf(y)*Math.PI/180);anchored.forEach(place);};
+ const move=(x,y)=>{X0=((x%1)+1)%1;Y0=y;W=C*Math.cos(latOf(y)*Math.PI/180);anchored.forEach(place);};
  const api={base,anchor,release(o){anchored.delete(o);scene.remove(o);},
   geo:(x,z)=>[latOf(Y0+z/W),((X0+x/W)%1+1)%1*360-180],
   rebase(x,z){move(X0+x/W,Y0+z/W);},restart(){move(Xi,Yi);},isFlat:isF,destBase,pending:()=>queue.length+busy,
-  local(la,lo){const[x,y]=merc(la,lo);return[(x-X0)*W,(y-Y0)*W];},
+  local(la,lo){const[x,y]=merc(la,lo);return[wrap(x-X0)*W,(y-Y0)*W];},
   update(p,v,cam){frame++;cam.updateMatrixWorld();eye.copy(cam);eye.fov=Math.min(120,cam.fov+25);eye.aspect=cam.aspect*1.15;eye.updateProjectionMatrix();eye.updateMatrixWorld();frustum.setFromProjectionMatrix(vp.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));const now=performance.now();dt=Math.min(.1,(now-last)/1000);last=now;camXZ.value.set(p[0],p[2]);
    tiles.forEach(t=>t.mesh&&(t.mesh.visible=false));
    const a=[p[0]+v[0]*8,p[1],p[2]+v[2]*8],n=128,cx=Math.floor((X0+p[0]/W)*n),cy=Math.floor((Y0+p[2]/W)*n);

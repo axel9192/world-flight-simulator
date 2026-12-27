@@ -8,9 +8,11 @@ S.autopilot=function(att,s,c,rw,a,ground,dt,under=ground){
  const m=s.ap,h=m.h,ux=Math.sin(h),uz=-Math.cos(h),along=dx*ux+dz*uz,cross=-dx*uz+dz*ux,y=s.p[1]-a.h;
  const R=Math.max(600,m.v*m.v/4.5),Lf=Math.max(5000,R*2.5),aim=-rw.len/2+250,togo=aim-along;
  let hdg=h,vt=a.vr*1.7,vy=0;s.flaps=0;
+ const far=Math.hypot(dx,dz);if(!m.cruise)m.cruise=Math.max(800,Math.min(a.vm>150?10500:3000,far*.04));
  if(m.st==='despegue'){hdg=m.psi;vt=a.vr*1.6;vy=m.v>a.vr?8:0;if(y-ground>150)m.st='ruta';}
  if(m.st==='ruta'){const k=aim-Lf-along,tx=ux*k+uz*cross,tz=uz*k-ux*cross,d=Math.hypot(tx,tz);hdg=Math.atan2(tx,-tz);
-  const alt=Math.max(Math.min(rw.elev+800,rw.elev+Lf*.052+d*.07),ground+250);vy=cl((alt-y)*.15,-9,9);
+  const climb=a.vm>150?18:9,alt=Math.max(Math.min(rw.elev+m.cruise,rw.elev+Lf*.052+d*.05),ground+250);vy=cl((alt-y)*.15,-climb,climb);
+  if(d>60000&&y-ground>600)vt=Math.max(vt,a.vm*.75);
   if(d<R*1.3)m.st='final';}
  if(m.st==='final'){hdg=h-Math.atan(cross/(R*.5));vt=a.vr*1.2;s.flaps=1;
   const lined=Math.abs(cross)<60&&Math.cos(m.psi-h)>.98,alt=rw.elev+cl(togo*.052,lined?0:150,Lf*.052);
