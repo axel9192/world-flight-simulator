@@ -1,0 +1,25 @@
+S.places=Object.entries({'México': 'Ciudad de México,19.4326,-99.1332,C;Aeropuerto CDMX,19.4363,-99.0721,A;Aeropuerto Cancún,21.0365,-86.8771,A;Guadalajara,20.6736,-103.344,C;Monterrey,25.6866,-100.3161,C;Teotihuacán,19.6925,-98.8438,M;Chichén Itzá,20.6843,-88.5678,M;Popocatépetl,19.0225,-98.6278,N;Barrancas del Cobre,27.52,-107.77,N', 'Estados Unidos y Canadá': 'Nueva York JFK,40.6413,-73.7781,A;Manhattan,40.758,-73.9855,C;Los Ángeles LAX,33.9416,-118.4085,A;San Francisco SFO,37.6213,-122.379,A;Golden Gate,37.8199,-122.4783,M;Miami MIA,25.7959,-80.287,A;Las Vegas,36.1147,-115.1728,C;Gran Cañón,36.1,-112.11,N;Toronto Pearson,43.6777,-79.6248,A;Niágara,43.0799,-79.0747,N', 'Europa': 'Madrid Barajas,40.49,-3.575,A;Barcelona El Prat,41.2974,2.0833,A;Tenerife Sur,28.0445,-16.5725,A;Londres Heathrow,51.47,-.4543,A;París CDG,49.0097,2.5479,A;Torre Eiffel,48.8584,2.2945,M;Roma Fiumicino,41.8003,12.2389,A;Coliseo,41.8902,12.4922,M;Venecia,45.4343,12.3388,C;Fráncfort,50.0379,8.5622,A;Matterhorn,45.9763,7.6586,N;Reikiavik Keflavík,63.985,-22.6056,A;Oslo,60.1939,11.1004,A', 'Sudamérica': 'Río de Janeiro Galeão,-22.809,-43.2506,A;Cristo Redentor,-22.9519,-43.2105,M;Buenos Aires Ezeiza,-34.8222,-58.5358,A;Bogotá El Dorado,4.7016,-74.1469,A;Lima,-12.0219,-77.1143,A;Machu Picchu,-13.1631,-72.545,M;Iguazú,-25.6953,-54.4367,N', 'Asia y Oriente Medio': 'Tokio Haneda,35.5494,139.7798,A;Monte Fuji,35.3606,138.7274,N;Seúl Incheon,37.4602,126.4407,A;Pekín Capital,40.0799,116.6031,A;Hong Kong,22.308,113.9185,A;Delhi,28.5562,77.1,A;Dubái,25.2532,55.3657,A;Burj Khalifa,25.1972,55.2744,M;Petra,30.3285,35.4444,M', 'África y Oceanía': 'El Cairo,30.1219,31.4056,A;Pirámides de Giza,29.9792,31.1342,M;Ciudad del Cabo,-33.9715,18.6021,A;Nairobi,-1.3192,36.9278,A;Sídney,-33.9399,151.1753,A;Ópera de Sídney,-33.8568,151.2153,M;Auckland,-37.0082,174.785,A'}).flatMap(([g,s])=>s.split(';').map(r=>{const[n,a,o,k]=r.split(',');return{n,lat:+a,lon:+o,g,c:{A:'Aeropuertos',C:'Ciudades',M:'Monumentos',N:'Naturaleza'}[k]};}));
+S.Map=function(){
+ const $=id=>document.getElementById(id),cv=$('map'),g=cv.getContext('2d'),sel={from:S.places.find(p=>p.n==='Madrid Barajas'),to:null},imgs={};let z=2,cx=.5,cy=.4,down=null;
+ const merc=(a,o)=>[(o+180)/360,(1-Math.asinh(Math.tan(a*Math.PI/180))/Math.PI)/2];
+ function draw(){const n=2**z,s=256,ox=cx*n*s-cv.width/2,oy=cy*n*s-cv.height/2;g.fillStyle='#0a2238';g.fillRect(0,0,cv.width,cv.height);
+  for(let x=Math.floor(ox/s);x*s<ox+cv.width;x++)for(let y=Math.max(0,Math.floor(oy/s));y<n&&y*s<oy+cv.height;y++){
+   const src=S.config.imagery.replace('{z}',z).replace('{x}',(x%n+n)%n).replace('{y}',y);let i=imgs[src];if(!i){i=imgs[src]=new Image();i.crossOrigin='anonymous';i.onload=draw;i.src=src;}
+   if(i.complete&&i.naturalWidth)g.drawImage(i,x*s-ox,y*s-oy);}
+  for(const[k,c]of[['from','#ffc247'],['to','#4fe0ff']]){const p=sel[k];if(!p)continue;const[x,y]=merc(p.lat,p.lon);g.fillStyle=c;g.beginPath();g.arc(x*n*s-ox,y*n*s-oy,7,0,7);g.fill();}}
+ function pick(p,move){sel[$('mode').value]=p;if(move){[cx,cy]=merc(p.lat,p.lon);z=Math.max(z,8);}$('note').textContent=`Salida: ${sel.from.n}. Destino: ${sel.to?sel.to.n:'libre'}.`;draw();}
+ function list(a){$('results').replaceChildren(...a.map(p=>{const b=document.createElement('button');b.textContent=p.n+(p.c?' ('+p.c+')':'');b.onclick=()=>pick(p,true);return b;}));}
+ $('q').oninput=()=>{const q=$('q').value.toLowerCase();list(S.places.filter(p=>(p.n+p.c).toLowerCase().includes(q)).slice(0,8));};
+ $('q').onkeydown=async e=>{if(e.key!=='Enter')return;const v=$('q').value,m=v.match(/^\s*(-?[\d.]+)\s*[, ]\s*(-?[\d.]+)\s*$/);
+  if(m)return pick({n:v,lat:+m[1],lon:+m[2]},true);
+  try{const r=await(await fetch(S.config.search+encodeURIComponent(v))).json();list(r.map(x=>({n:x.display_name,lat:+x.lat,lon:+x.lon})));if(!r.length)$('note').textContent='Sin resultados';}
+  catch(err){$('note').textContent='La búsqueda en línea no está disponible aquí';}};
+ cv.onpointerdown=e=>{down=[e.clientX,e.clientY,0];cv.setPointerCapture(e.pointerId);};
+ cv.onpointermove=e=>{if(!down)return;const k=256*2**z,dx=e.clientX-down[0],dy=e.clientY-down[1];cx-=dx/k;cy-=dy/k;down=[e.clientX,e.clientY,down[2]+Math.abs(dx)+Math.abs(dy)];draw();};
+ cv.onpointerup=e=>{if(down&&down[2]<6){const r=cv.getBoundingClientRect(),k=256*2**z,x=cx+((e.clientX-r.left)*cv.width/r.width-cv.width/2)/k,y=cy+((e.clientY-r.top)*cv.height/r.height-cv.height/2)/k;
+   const lat=Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI,lon=((x%1+1)%1)*360-180;pick({n:lat.toFixed(4)+', '+lon.toFixed(4),lat,lon});}down=null;};
+ const zoom=d=>{z=S.Physics.clamp(z+d,1,13);draw();};$('zin').onclick=()=>zoom(1);$('zout').onclick=()=>zoom(-1);cv.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0?1:-1);};
+ for(const name of[...new Set(S.places.map(p=>p.g))]){const og=document.createElement('optgroup');og.label=name;
+  S.places.forEach((p,i)=>{if(p.g===name)og.append(new Option(p.n+' · '+p.c,i));});$('dlist').append(og);}
+ $('dlist').onchange=()=>{const p=S.places[$('dlist').value];if(p)pick(p,true);};draw();return sel;
+};
