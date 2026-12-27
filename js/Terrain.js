@@ -8,7 +8,7 @@ S.Terrain=async function(scene,lat,lon,maxZ,axis={h:0,len:1800},dest){
  const url=(u,z,x,y)=>u.replace('{z}',z).replace('{x}',((x%2**z)+2**z)%2**z).replace('{y}',y);
  function img(src){let p=cache.get(src);if(p)return p;
   p=new Promise((ok,no)=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>ok(i);i.onerror=no;i.src=src;setTimeout(no,15000);});
-  cache.set(src,p);p.catch(()=>cache.delete(src));if(cache.size>150)cache.delete(cache.keys().next().value);return p;}
+  cache.set(src,p);p.catch(()=>cache.delete(src));if(cache.size>(matchMedia('(pointer:coarse)').matches?60:150))cache.delete(cache.keys().next().value);return p;}
  async function dem(z,x,y){const i=await img(url(cfg.elevation,z,x,y)),c=document.createElement('canvas');c.width=c.height=256;
   const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(i,0,0);const d=g.getImageData(0,0,256,256).data,h=new Float32Array(65536);c.width=c.height=0;
   for(let k=0;k<65536;k++)h[k]=Math.max(0,d[k*4]*256+d[k*4+1]+d[k*4+2]/256-32768);return h;}
@@ -37,28 +37,32 @@ S.Terrain=async function(scene,lat,lon,maxZ,axis={h:0,len:1800},dest){
     p.setXYZ(k,x,flat(sample(h,u,v),x,z)-(isF(x,z)?.6:0),z);uv.setXY(k,u,1-v);if(c%34===0||r%34===0)edge.push([k,clamp(r,1,33)*35+clamp(c,1,33)]);}
    g.computeVertexNormals();const nr=g.attributes.normal;
    for(const[k,j]of edge){nr.setXYZ(k,nr.getX(j),nr.getY(j),nr.getZ(j));p.setY(k,p.getY(k)-s*.02);}
-   t.img=i;t.h=small(h);t.mesh=new T.Mesh(g,material(t));t.mesh.visible=false;t.mesh.frustumCulled=t.z>10;anchor(t.mesh);
+   t.img=i;t.h=small(h);t.lo=Math.min(...t.h,base);t.hi=Math.max(...t.h,base);t.mesh=new T.Mesh(g,material(t));t.mesh.visible=false;t.mesh.frustumCulled=t.z>10;anchor(t.mesh);
   }catch(e){t.tries=(t.tries||0)+1;t.retry=performance.now()+2000*2**Math.min(t.tries,5);t.queued=false;}busy--;}
  function get(z,x,y,d,par){const k=z+'/'+x+'/'+y;let t=tiles.get(k);if(!t)tiles.set(k,t={z,x,y,par});t.used=frame;t.d=d+z*10;
   if(!t.mesh&&!t.queued&&!(t.retry>performance.now())){t.queued=true;queue.push(t);}return t;}
  const dist=(z,x,y,p)=>{const n=2**z,s=W/n,x0=(x/n-X0)*W,z0=(y/n-Y0)*W;return Math.hypot(Math.max(x0-p[0],0,p[0]-x0-s),Math.max(z0-p[2],0,p[2]-z0-s),Math.max(0,p[1]-base));};
- function visit(t,p){const s=W/2**t.z;
-  if(t.z<maxZ&&dist(t.z,t.x,t.y,p)<Math.max(s*(t.split?2.1:1.7),Math.min(s*3.5,3500))){const kids=[0,1,2,3].map(i=>{const x=t.x*2+i%2,y=t.y*2+(i>>1);return get(t.z+1,x,y,dist(t.z+1,x,y,p),t);});
+ const phone=matchMedia('(pointer:coarse)').matches,eye=new T.PerspectiveCamera(),frustum=new T.Frustum(),vp=new T.Matrix4(),box=new T.Box3();
+ function seen(t,p){const n=2**t.z,s=W/n,x=(t.x/n-X0)*W,z=(t.y/n-Y0)*W,dx=Math.max(x-p[0],0,p[0]-x-s),dz=Math.max(z-p[2],0,p[2]-z-s),d=Math.hypot(dx,dz);
+  if(d<500)return true;const far=Math.hypot(Math.abs(x+s/2-p[0])+s/2,Math.abs(z+s/2-p[2])+s/2),lo=t.lo??t.par?.lo??base-500,hi=t.hi??t.par?.hi??base+3000;
+  box.min.set(x,lo-far*far/12742000-s*.03-50,z);box.max.set(x+s,hi-d*d/12742000+100,z+s);return frustum.intersectsBox(box);}
+ function visit(t,p){const s=W/2**t.z,view=seen(t,p);
+  if(view&&t.z<maxZ&&dist(t.z,t.x,t.y,p)<Math.max(s*(t.split?2.1:1.7),Math.min(s*3.5,3500))){const kids=[0,1,2,3].map(i=>{const x=t.x*2+i%2,y=t.y*2+(i>>1);return get(t.z+1,x,y,dist(t.z+1,x,y,p),t);});
    if(kids.every(k=>k.mesh)){t.split=true;kids.forEach(k=>visit(k,p));return;}}
-  t.split=false;if(t.mesh){t.mesh.visible=true;const f=t.mesh.material.userData.fade;f.value=Math.min(1,f.value+dt);if(f.value===1&&t.par){const m=t.mesh.material;m.userData.pmap.value=m.map;t.par=null;}}}
+  t.split=false;if(t.mesh){t.mesh.visible=view;const f=t.mesh.material.userData.fade;f.value=Math.min(1,f.value+dt);if(f.value===1&&t.par){const m=t.mesh.material;m.userData.pmap.value=m.map;t.par=null;}}}
  // nunca se suelta un mosaico visible; los ocultos, del más antiguo al más nuevo
- const MAX=450,drop=(k,t)=>{scene.remove(t.mesh);anchored.delete(t.mesh);t.mesh.geometry.dispose();t.mesh.material.map.dispose();t.mesh.material.dispose();t.mesh=null;t.img=t.h=null;tiles.delete(k);};
+ const MAX=matchMedia('(pointer:coarse)').matches?220:450,drop=(k,t)=>{tiles.forEach(c=>{if(c.par===t){if(c.mesh){const u=c.mesh.material.userData;u.pmap.value=c.mesh.material.map;u.fade.value=1;}c.par=null;}});scene.remove(t.mesh);anchored.delete(t.mesh);t.mesh.geometry.dispose();t.mesh.material.map.dispose();t.mesh.material.dispose();t.mesh=null;t.img=t.h=null;tiles.delete(k);};
  const move=(x,y)=>{X0=x;Y0=y;W=C*Math.cos(latOf(y)*Math.PI/180);anchored.forEach(place);};
  const api={base,anchor,release(o){anchored.delete(o);scene.remove(o);},
   geo:(x,z)=>[latOf(Y0+z/W),((X0+x/W)%1+1)%1*360-180],
   rebase(x,z){move(X0+x/W,Y0+z/W);},restart(){move(Xi,Yi);},isFlat:isF,destBase,pending:()=>queue.length+busy,
   local(la,lo){const[x,y]=merc(la,lo);return[(x-X0)*W,(y-Y0)*W];},
-  update(p,v){frame++;const now=performance.now();dt=Math.min(.1,(now-last)/1000);last=now;camXZ.value.set(p[0],p[2]);
+  update(p,v,cam){frame++;cam.updateMatrixWorld();eye.copy(cam);eye.fov=Math.min(120,cam.fov+25);eye.aspect=cam.aspect*1.15;eye.updateProjectionMatrix();eye.updateMatrixWorld();frustum.setFromProjectionMatrix(vp.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));const now=performance.now();dt=Math.min(.1,(now-last)/1000);last=now;camXZ.value.set(p[0],p[2]);
    tiles.forEach(t=>t.mesh&&(t.mesh.visible=false));
    const a=[p[0]+v[0]*8,p[1],p[2]+v[2]*8],n=128,cx=Math.floor((X0+p[0]/W)*n),cy=Math.floor((Y0+p[2]/W)*n);
    for(let i=-2;i<3;i++)for(let j=-2;j<3;j++){const t=get(7,cx+i,cy+j,dist(7,cx+i,cy+j,p));if(t.mesh)visit(t,a);}
    for(let i=queue.length-1;i>=0;i--)if(frame-queue[i].used>60){queue[i].queued=false;queue.splice(i,1);}
-   queue.sort((a,b)=>a.d-b.d);while(busy<8&&queue.length)load(queue.shift());
+   queue.sort((a,b)=>a.d-b.d);while(busy<(phone?4:8)&&queue.length)load(queue.shift());
    if(frame%30===0){const old=[];tiles.forEach((t,k)=>{if(t.mesh&&frame-t.used>2)old.push([k,t]);});old.sort((a,b)=>a[1].used-b[1].used);
     let total=0;tiles.forEach(t=>t.mesh&&total++);
     for(const[k,t]of old){if(total<=MAX&&frame-t.used<=240)break;drop(k,t);total--;}}},

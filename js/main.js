@@ -42,7 +42,7 @@
    S.Physics.flat=terrain.isFlat;
    S.Physics.height=terrain.height;clouds.ground=terrain.base;air=alt||(rw?0:terrain.base+1500);air=air||spec.air?1:0;$('credit').textContent=S.config.credit+(S.config.regionFor(lat,lon)?' '+S.config.regionFor(lat,lon).cr+'.':'')+(key?' © MapTiler y sus proveedores.':'')+' Edificios y búsqueda © OpenStreetMap.';
    const at=[0,terrain.base+(alt?1500:20),alt?4000:700],t0=performance.now();
-   do{terrain.update(at,[0,0,0]);await new Promise(r=>setTimeout(r,100));}while(terrain.pending()&&performance.now()-t0<12000);
+   do{cam.position.set(...at);cam.lookAt(at[0],terrain.base,at[2]-1500);terrain.update(at,[0,0,0],cam);await new Promise(r=>setTimeout(r,100));}while(terrain.pending()&&performance.now()-t0<12000);
    if(rw)S.Airport.draw(terrain,rw);fogFar();
   }catch(err){$('credit').textContent='Sin acceso al satélite: terreno de práctica. Usa la versión descargada.';}
   if(spec.air&&!terrain)air=1500;if(terrain&&to)nav=S.Nav(scene,terrain,to,spec);wx.set($('weather').value);fogFar();setTime(+$('time').value);reset();running=true;$('menu').style.display='none';
@@ -52,7 +52,7 @@
   if(running){const att=S.Physics.attitude(s.q);if(autop)nav.auto(att,s,c,dt);
    else if(!s.ground&&!spec.heli&&Math.abs(c.roll)<.05)c.roll=S.Physics.clamp(-att.roll*1.5,-.5,.5);s.thr=c.thr;wx.update(dt,s.p);{const t=S.times[time];sun.intensity*=t.k;scene.fog.color.copy(scene.background).multiply(new T.Color(t.t));}for(let i=0;i<4;i++)if(!autop)S.Physics.step(s,c,s.ground?[0,0,0]:wx.wind,dt/4);audio.update(s,view.mode===1,storm);}
   if(terrain&&view.mode!==2&&Math.hypot(s.p[0],s.p[2])>20000){const[x,,z]=s.p;terrain.rebase(x,z);s.p[0]=s.p[2]=0;clouds.update([-x,0,-z],1);}
-  plane.update(s,c,dt);view.update(plane.group,c.move,dt);if(terrain){terrain.update(s.p,s.v);if(running)city.update(terrain,s.p,s.v);labels(terrain,s);traffic.update(terrain,s,dt);if(nav)nav.update(s,S.Physics.attitude(s.q),view.mode===1);S.Landmarks.update(terrain,s);}
+  plane.update(s,c,dt);view.update(plane.group,c.move,dt);if(terrain){terrain.update(s.p,s.v,cam);if(running)city.update(terrain,s.p,s.v,cam);labels(terrain,s);traffic.update(terrain,s,dt);if(nav)nav.update(s,S.Physics.attitude(s.q),view.mode===1);S.Landmarks.update(terrain,s);}
   sun.position.set(...s.p).addScaledVector(dir,150);sun.target.position.set(...s.p);
   sky.update(cam,scene.fog,storm);clouds.frame(cam,wx.name);rays.frame(cam,storm);ui.update(s,view.name,wx.name);
   if(!nav&&terrain&&sel.to){const R=Math.PI/180,[la,lo]=terrain.geo(s.p[0],s.p[2]),p1=la*R,p2=sel.to.lat*R,dl=(sel.to.lon-lo)*R;

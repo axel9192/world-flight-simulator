@@ -27,12 +27,13 @@ S.Buildings=function(){
    if(slope)parts[0].push(tint(pitched(pts,y+h,Math.min(4,Math.sqrt(area)*.25)),t['roof:colour']||roofs[id%roofs.length]));
    else if(area>250&&h>9){const c=pts[0].clone().lerp(pts[pts.length>>1],.5),u=new T.BoxGeometry(4,2.2,3).toNonIndexed();u.translate(c.x,y+h+1.1,-c.y);parts[0].push(tint(u,'#b4b6b8'));}}
   parts.forEach((list,i)=>{if(!list.length)return;const m=new T.Mesh(T.BufferGeometryUtils.mergeBufferGeometries(list),mats[i]);terrain.anchor(m);cell.meshes.push(m);list.forEach(g=>g.dispose());});}
- return{update(terrain,p,v){
+ return{update(terrain,p,v,cam){
   if(busy||performance.now()<next||p[1]-terrain.height(p[0],p[2])>2500)return;
   const M=map=>new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide});
   mats=mats||[M(null),M(tex('#f2efe8',['#34495c','#4b6275','#2c3a48'],4,4,.45,.5)),M(tex('#d9d9d6',['#3e5a72','#56748c'],6,4,.8,.55)),M(tex('#8fa3b5',['#5b86a8','#77a0bf','#46708f'],6,4,.94,.78))];
   const[la,lo]=terrain.geo(p[0]+v[0]*12,p[2]+v[2]*12),ci=Math.floor(la/SIZE),cj=Math.floor(lo/SIZE);
-  const near=[[0,0],[0,1],[0,-1],[1,0],[-1,0],[1,1],[-1,-1],[1,-1],[-1,1]].map(([a,b])=>[ci+a,cj+b]).find(([i,j])=>!cells.has(i+','+j));
+  const near=[[0,0],[0,1],[0,-1],[1,0],[-1,0],[1,1],[-1,-1],[1,-1],[-1,1]].map(([a,b])=>[ci+a,cj+b]).find(([i,j])=>{if(cells.has(i+','+j))return false;if(i===ci&&j===cj)return true;
+   const[x,z]=terrain.local((i+.5)*SIZE,(j+.5)*SIZE),f=cam.getWorldDirection(new T.Vector3()),dx=x-cam.position.x,dz=z-cam.position.z;return dx*f.x+dz*f.z>0;});
   if(!near)return;const cell={i:near[0],j:near[1],meshes:[]},key=near.join(',');cells.set(key,cell);busy=true;
   load(terrain,cell).then(()=>next=performance.now()+1500,()=>{cells.delete(key);next=performance.now()+20000;}).finally(()=>busy=false);
   for(const[k,c]of cells){if(cells.size<=14)break;if(Math.abs(c.i-ci)>2||Math.abs(c.j-cj)>2){c.meshes.forEach(m=>{terrain.release(m);m.geometry.dispose();});cells.delete(k);}}}};
