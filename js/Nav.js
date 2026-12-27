@@ -24,7 +24,7 @@ S.Nav=function(scene,terrain,to,spec){
    rings.forEach((r,i)=>{if(d<9000){const back=end+i*900+200;r.position.set(x-ux*back,elev+spec.h+(back-end+150)*.052,z-uz*back);r.rotation.y=-h;}
     else{const k=700*(i+1);r.position.set(s.p[0]+dx/d*k,info.alt,s.p[2]+dz/d*k);r.rotation.y=-brg/D;}r.visible=!s.ground;});
    if(!s.ground)flown=true;const arrived=flown&&s.ground&&d<end+600&&Math.hypot(...s.v)<3;
-   const p=arrived?'fin':s.ground?(phase&&phase!=='rodaje'?'pista':'rodaje'):d<9000?'aprox':d<18000?'descenso':agl<400?'ascenso':'crucero';
+   const p=arrived?'fin':s.ground?(phase&&phase!=='rodaje'?'pista':'rodaje'):d<9000&&!(agl<400&&s.v[1]>1)?'aprox':d<18000?'descenso':agl<400?'ascenso':'crucero';
    if(p!==phase){phase=p;say({rodaje:`Torre: autorizado a despegar rumbo ${to.n}. Rota a ${Math.round(spec.vr*3.6*.95)} kilómetros por hora.`,
     ascenso:`Salida: ascienda a ${Math.round(cruise)} metros.`,crucero:`Control: proceda rumbo ${Math.round(brg)} grados.`,descenso:'Control: inicie el descenso.',
     aprox:'Torre: autorizado a aterrizar. Siga los aros, reduzca y baje flaps.',pista:'Torre: en tierra. Frene.',fin:`Bienvenido a ${to.n}. Vuelo completado en ${Math.round((Date.now()-t0)/60000)} minutos.`}[p]);}

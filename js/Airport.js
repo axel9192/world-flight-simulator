@@ -1,18 +1,27 @@
 // Aeropuertos con pistas, rodajes y plataformas reales de OpenStreetMap
 S.Airport={
+ // Pista más larga a menos de `radius` metros, de la base incluida en el juego (no depende de internet)
+ local(lat,lon,radius=8000){
+  const k=111320,c=Math.cos(lat*Math.PI/180),near=[];let best=null;
+  for(const[a,b,d,e,w,ref]of S.runways){const la=(a+d)/2,lo=(b+e)/2,dist=Math.hypot((la-lat)*k,(lo-lon)*k*c);if(dist>radius)continue;
+   let p={lat:a,lon:b},q={lat:d,lon:e};if(q.lat<p.lat)[p,q]=[q,p];
+   const x=(q.lon-p.lon)*k*c,n=(q.lat-p.lat)*k,len=Math.hypot(x,n);if(len<400)continue;
+   near.push({tags:{aeroway:'runway',width:String(w),ref},geometry:[p,q]});
+   if(!best||len>best.len)best={len,h:Math.atan2(x,n),w,ref,lat:la,lon:lo};}
+  if(best)best.ways=near;return best;},
+ // Destino sin pista cerca: el aeropuerto con pista larga más próximo
+ nearest(lat,lon){for(const r of[8000,25000,60000,150000]){const a=this.local(lat,lon,r);if(a&&a.len>1200)return a;}return null;},
+ // Primero la base incluida; OpenStreetMap solo para sitios que no estén en ella
  async find(lat,lon){
-  const key='ap:'+lat.toFixed(3)+','+lon.toFixed(3);try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.ways)return c;}catch(e){}
-  for(const server of[S.config.buildings,'https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'])try{
-  const q=`[out:json][timeout:20];way(around:5000,${lat},${lon})[aeroway~"^(runway|taxiway|apron)$"];out tags geom;`;
-  const res=await fetch(server,{method:'POST',body:new URLSearchParams({data:q}),signal:AbortSignal.timeout(15000)});if(!res.ok)throw res.status;const d=await res.json();if(d.remark&&!d.elements.length)throw d.remark;
+  const own=this.local(lat,lon);if(own)return own;
+  try{
+  const q=`[out:json][timeout:10];way(around:5000,${lat},${lon})[aeroway~"^(runway|taxiway|apron)$"];out tags geom;`;
+  const d=await(await fetch(S.config.buildings,{method:'POST',body:new URLSearchParams({data:q}),signal:AbortSignal.timeout(10000)})).json();
   const refs={};d.elements.forEach((w,i)=>{if(w.tags.aeroway==='runway'){const r=refs[w.tags.ref||i]||(refs[w.tags.ref||i]={pts:[],w:parseFloat(w.tags.width)||45,ref:w.tags.ref||''});r.pts.push(...w.geometry);}});
   let best=null;for(const r of Object.values(refs))for(const a of r.pts)for(const b of r.pts){
    const e=(b.lon-a.lon)*111320*Math.cos(a.lat*Math.PI/180),n=(b.lat-a.lat)*111320,len=Math.hypot(e,n);
    if(n>=0&&len>400&&(!best||len>best.len))best={len,h:Math.atan2(e,n),w:r.w,ref:r.ref,lat:(a.lat+b.lat)/2,lon:(a.lon+b.lon)/2};}
-  if(best){best.ways=d.elements;try{localStorage.setItem(key,JSON.stringify(best));}catch(e){}}return best;}catch(e){}
-  return null;},
- // pista genérica para aeropuertos cuando OpenStreetMap no responde
- generic(lat,lon){const d=1250/111320;return{lat,lon,h:0,len:2500,w:45,ref:'',generic:true,ways:[{tags:{aeroway:'runway'},geometry:[{lat:lat-d,lon},{lat:lat+d,lon}]}]};},
+  if(best)best.ways=d.elements;return best;}catch(e){return null;}},
  draw(terrain,ap){const T=THREE,g=new T.Group(),buf={},lights=[];
   const tri=(c,...v)=>(buf[c]||(buf[c]=[])).push(...v.flat());
   const at=(x,z,h)=>[x,terrain.height(x,z)+h,z];

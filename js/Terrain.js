@@ -14,6 +14,8 @@ S.Terrain=async function(scene,lat,lon,maxZ,axis={h:0,len:1800},dest){
   for(let k=0;k<65536;k++)h[k]=Math.max(0,d[k*4]*256+d[k*4+1]+d[k*4+2]/256-32768);return h;}
  const sample=(h,u,v)=>{const x=clamp(u,0,1)*255,y=clamp(v,0,1)*255,i=x|0,j=y|0,a=x-i,b=y-j,i1=Math.min(255,i+1),j1=Math.min(255,j+1);
   return (h[j*256+i]*(1-a)+h[j*256+i1]*a)*(1-b)+(h[j1*256+i]*(1-a)+h[j1*256+i1]*a)*b;};
+ const small=h=>{const o=new Float32Array(1089);for(let j=0;j<33;j++)for(let i=0;i<33;i++)o[j*33+i]=sample(h,i/32,j/32);return o;};
+ const at=(o,u,v)=>{const x=clamp(u,0,1)*32,y=clamp(v,0,1)*32,i=Math.min(31,x|0),j=Math.min(31,y|0),a=x-i,b=y-j,k=j*33+i;return (o[k]*(1-a)+o[k+1]*a)*(1-b)+(o[k+33]*(1-a)+o[k+34]*a)*b;};
  const sh=Math.sin(axis.h),ch=Math.cos(axis.h),zone0=(x,z)=>clamp(Math.max(Math.abs(x*ch+z*sh)-900,Math.abs(x*sh-z*ch)-axis.len/2-300,0)/600,0,1),zone=(x,z)=>zone0((X0+x/W-Xi)*Wi,(Y0+z/W-Yi)*Wi),extra=[],flat=(h,x,z)=>{h=base+(h-base)*zone(x,z);for(const e of extra){const k=e.k(x,z);if(k<1)h=e.base+(h-e.base)*k;}return h;},isF=(x,z)=>zone(x,z)===0||extra.some(e=>e.k(x,z)===0);
  let destBase;
  {const n=2**13,fx=X0*n,fy=Y0*n;base=sample(await dem(13,fx|0,fy|0),fx%1,fy%1);await img(url(cfg.imagery,13,fx|0,fy|0));}
@@ -35,7 +37,7 @@ S.Terrain=async function(scene,lat,lon,maxZ,axis={h:0,len:1800},dest){
     p.setXYZ(k,x,flat(sample(h,u,v),x,z)-(isF(x,z)?.6:0),z);uv.setXY(k,u,1-v);if(c%34===0||r%34===0)edge.push([k,clamp(r,1,33)*35+clamp(c,1,33)]);}
    g.computeVertexNormals();const nr=g.attributes.normal;
    for(const[k,j]of edge){nr.setXYZ(k,nr.getX(j),nr.getY(j),nr.getZ(j));p.setY(k,p.getY(k)-s*.02);}
-   t.img=i;t.h=h;t.mesh=new T.Mesh(g,material(t));t.mesh.visible=false;t.mesh.frustumCulled=t.z>10;anchor(t.mesh);
+   t.img=i;t.h=small(h);t.mesh=new T.Mesh(g,material(t));t.mesh.visible=false;t.mesh.frustumCulled=t.z>10;anchor(t.mesh);
   }catch(e){t.tries=(t.tries||0)+1;t.retry=performance.now()+2000*2**Math.min(t.tries,5);t.queued=false;}busy--;}
  function get(z,x,y,d,par){const k=z+'/'+x+'/'+y;let t=tiles.get(k);if(!t)tiles.set(k,t={z,x,y,par});t.used=frame;t.d=d+z*10;
   if(!t.mesh&&!t.queued&&!(t.retry>performance.now())){t.queued=true;queue.push(t);}return t;}
@@ -44,6 +46,8 @@ S.Terrain=async function(scene,lat,lon,maxZ,axis={h:0,len:1800},dest){
   if(t.z<maxZ&&dist(t.z,t.x,t.y,p)<Math.max(s*(t.split?2.1:1.7),Math.min(s*3.5,3500))){const kids=[0,1,2,3].map(i=>{const x=t.x*2+i%2,y=t.y*2+(i>>1);return get(t.z+1,x,y,dist(t.z+1,x,y,p),t);});
    if(kids.every(k=>k.mesh)){t.split=true;kids.forEach(k=>visit(k,p));return;}}
   t.split=false;if(t.mesh){t.mesh.visible=true;const f=t.mesh.material.userData.fade;f.value=Math.min(1,f.value+dt);if(f.value===1&&t.par){const m=t.mesh.material;m.userData.pmap.value=m.map;t.par=null;}}}
+ // nunca se suelta un mosaico visible; los ocultos, del más antiguo al más nuevo
+ const MAX=450,drop=(k,t)=>{scene.remove(t.mesh);anchored.delete(t.mesh);t.mesh.geometry.dispose();t.mesh.material.map.dispose();t.mesh.material.dispose();t.mesh=null;t.img=t.h=null;tiles.delete(k);};
  const move=(x,y)=>{X0=x;Y0=y;W=C*Math.cos(latOf(y)*Math.PI/180);anchored.forEach(place);};
  const api={base,anchor,release(o){anchored.delete(o);scene.remove(o);},
   geo:(x,z)=>[latOf(Y0+z/W),((X0+x/W)%1+1)%1*360-180],
@@ -55,7 +59,9 @@ S.Terrain=async function(scene,lat,lon,maxZ,axis={h:0,len:1800},dest){
    for(let i=-2;i<3;i++)for(let j=-2;j<3;j++){const t=get(7,cx+i,cy+j,dist(7,cx+i,cy+j,p));if(t.mesh)visit(t,a);}
    for(let i=queue.length-1;i>=0;i--)if(frame-queue[i].used>60){queue[i].queued=false;queue.splice(i,1);}
    queue.sort((a,b)=>a.d-b.d);while(busy<8&&queue.length)load(queue.shift());
-   if(frame%60===0)tiles.forEach((t,k)=>{if(t.mesh&&frame-t.used>240){scene.remove(t.mesh);anchored.delete(t.mesh);t.mesh.geometry.dispose();t.mesh.material.map.dispose();t.mesh.material.dispose();t.mesh=null;tiles.delete(k);}});},
-  height(x,z){for(let l=maxZ;l>=7;l--){const n=2**l,fx=(X0+x/W)*n,fy=(Y0+z/W)*n,t=tiles.get(l+'/'+(fx|0)+'/'+(fy|0));if(t&&t.h)return flat(sample(t.h,fx%1,fy%1),x,z);}return base;}};
+   if(frame%30===0){const old=[];tiles.forEach((t,k)=>{if(t.mesh&&frame-t.used>2)old.push([k,t]);});old.sort((a,b)=>a[1].used-b[1].used);
+    let total=0;tiles.forEach(t=>t.mesh&&total++);
+    for(const[k,t]of old){if(total<=MAX&&frame-t.used<=240)break;drop(k,t);total--;}}},
+  height(x,z){for(let l=maxZ;l>=7;l--){const n=2**l,fx=(X0+x/W)*n,fy=(Y0+z/W)*n,t=tiles.get(l+'/'+(fx|0)+'/'+(fy|0));if(t&&t.h)return flat(at(t.h,fx%1,fy%1),x,z);}return base;}};
  return api;
 };
